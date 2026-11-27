@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{ clinic }} – Staff login</title>
+<style>
+  :root { --ink:#12302f; --bg:#fbfdfc; --teal:#0f6b63; --on-teal:#fff; --line:#cfe0dc; --card:#fff; --red:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#e6f1ef; --bg:#0e1a19; --teal:#2fa396; --on-teal:#06201d; --line:#2c4844; --card:#13231f; --red:#ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100dvh; display:grid; place-items:center; padding:16px; background:var(--bg); color:var(--ink);
+    font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  form { width:100%; max-width:360px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; }
+  h1 { margin:0 0 4px; font-size:1.2rem; }
+  p { margin:0 0 14px; color:var(--ink); opacity:.8; }
+  input { width:100%; font-size:16px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
+  button { margin-top:12px; width:100%; font-size:16px; padding:11px; border:0; border-radius:10px; background:var(--teal); color:var(--on-teal); font-weight:600; }
+  .err { color:var(--red); margin-top:10px; font-weight:600; }
+  input:focus-visible, button:focus-visible { outline:3px solid #f2c14e; outline-offset:1px; }
+</style>
+</head>
+<body>
+<form method="post">
+  <h1>{{ clinic }}</h1>
+  <p>Staff login</p>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+  <button type="submit">Log in</button>
+  {% if err %}<div class="err" role="alert">{{ err }}</div>{% endif %}
+</form>
+</body>
+</html>

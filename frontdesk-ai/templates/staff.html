@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{ clinic }} – Staff</title>
+<style>
+  :root { --ink:#12302f; --bg:#fbfdfc; --teal:#0f6b63; --on-teal:#fff; --mist:#eaf3f1; --line:#cfe0dc; --card:#fff; --red:#b3261e; --muted:#4f6f6a; --head:#12302f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#e6f1ef; --bg:#0e1a19; --teal:#2fa396; --on-teal:#06201d; --mist:#18302d; --line:#2c4844; --card:#13231f; --red:#ff8a80; --muted:#9bbab5; --head:#06201d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); overflow-x:hidden; font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding:12px 16px; background:var(--head); color:#fff; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; }
+  header h1 { margin:0; font-size:1.1rem; }
+  header nav { display:flex; gap:8px; flex-wrap:wrap; }
+  header a, header button { color:#fff; background:transparent; border:1px solid rgba(255,255,255,.5); border-radius:8px; padding:6px 12px; font-size:.9rem; text-decoration:none; cursor:pointer; }
+  header button[aria-selected="true"] { background:#fff; color:#12302f; }
+  main { max-width:780px; margin:0 auto; padding:12px; }
+  #warn { display:none; margin-bottom:12px; padding:10px 12px; border:2px solid var(--red); border-radius:10px; font-size:.92rem; }
+  .stats { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
+  .stats button { flex:none; text-align:left; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:.85rem; cursor:pointer; }
+  .stats button b { display:block; font-size:1.25rem; line-height:1.1; }
+  .stats button[aria-pressed="true"] { border:2px solid var(--teal); }
+  .stats .alert b { color:var(--red); }
+  #search { width:100%; margin:8px 0 12px; font-size:16px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); }
+  #ticket-queue { display:flex; flex-direction:column; gap:12px; }
+  [data-ticket] { border:1px solid var(--line); border-radius:12px; padding:12px; background:var(--card); }
+  [data-status="urgent"] { border:2px solid var(--red); }
+  [data-status="closed"] { opacity:.6; }
+  .top { display:flex; justify-content:space-between; gap:8px; font-weight:600; align-items:center; }
+  .badge { font-size:.8rem; padding:2px 10px; border-radius:999px; background:var(--mist); border:1px solid var(--line); font-weight:500; }
+  [data-status="urgent"] .badge { background:var(--red); color:#fff; border-color:var(--red); }
+  .meta { font-size:.85rem; color:var(--muted); margin-top:2px; overflow-wrap:anywhere; }
+  .meta.late { color:var(--red); font-weight:600; }
+  .thread { margin:8px 0; font-size:.92rem; }
+  .thread p { margin:4px 0; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .thread .p { color:var(--muted); } .thread .b { color:var(--teal); }
+  textarea, .ed input { width:100%; font:inherit; font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  textarea { min-height:64px; }
+  .row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .primary, .ghost { font-size:15px; padding:9px 14px; border-radius:8px; border:1px solid var(--teal); cursor:pointer; }
+  .primary { background:var(--teal); color:var(--on-teal); }
+  .ghost { background:transparent; color:var(--teal); }
+  .empty { color:var(--muted); text-align:center; padding:24px; }
+  #pane-data { display:none; }
+  .ed section { margin-bottom:18px; }
+  .ed h2 { font-size:1.05rem; margin:0 0 8px; }
+  .ed label { display:block; font-size:.85rem; color:var(--muted); margin:8px 0 2px; text-transform:capitalize; }
+  .ed .item { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:8px; background:var(--card); }
+  #save-bar { position:sticky; bottom:0; background:var(--bg); padding:10px 0 calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #save-msg { font-size:.9rem; color:var(--teal); font-weight:600; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline:3px solid #f2c14e; outline-offset:1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{ clinic }} – Staff</h1>
+  <nav>
+    <button id="tab-tickets" type="button" aria-selected="true">Tickets</button>
+    <button id="tab-data" type="button" aria-selected="false">Clinic data</button>
+    <a href="/api/staff/tickets.csv">Export CSV</a>
+    {% if protected %}<a href="/staff/logout">Log out</a>{% endif %}
+  </nav>
+</header>
+<main>
+  <div id="warn">Storage is not connected, so tickets and edits may disappear. Connect Upstash Redis in Vercel (Storage tab) and redeploy.</div>
+
+  <div id="pane-tickets">
+    <div class="stats" id="stats"></div>
+    <input id="search" type="search" placeholder="Search by name, phone, question or reply" aria-label="Search tickets">
+    <div id="ticket-queue"></div>
+  </div>
+
+  <div id="pane-data" class="ed">
+    <p class="meta">Change prices, hours or details here. The chatbot uses them straight away. Your changes apply to the AI and to the offline answers.</p>
+    <div id="editor"></div>
+    <div id="save-bar">
+      <button id="save-data" class="primary" type="button">Save changes</button>
+      <button id="reset-data" class="ghost" type="button">Reset to original</button>
+      <span id="save-msg" role="status"></span>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const ago = s => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  if (r.status === 401) { location.href = "/staff/login"; throw new Error("login"); }
+  return r.json();
+}
+const post = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+
+/* ---------------- tickets ---------------- */
+let cache = { tickets: [], stats: {}, now: 0 }, filter = "all", query = "", last = "";
+const FILTERS = [["all", "All", "total"], ["urgent", "Urgent", "urgent"], ["needs human", "Needs human", "needs human"],
+  ["answered", "Answered", "answered"], ["closed", "Closed", "closed"], ["booking", "Bookings", "bookings"]];
+
+function renderStats() {
+  const s = $("stats"); s.innerHTML = "";
+  FILTERS.forEach(([key, label, stat]) => {
+    const b = el("button"); b.type = "button"; b.setAttribute("aria-pressed", filter === key);
+    b.appendChild(el("b", "", cache.stats[stat] || 0)); b.appendChild(document.createTextNode(label));
+    b.onclick = () => { filter = key; renderAll(); };
+    s.appendChild(b);
+  });
+  if (cache.stats.overdue) {
+    const o = el("button", "alert"); o.type = "button"; o.disabled = true;
+    o.appendChild(el("b", "", cache.stats.overdue)); o.appendChild(document.createTextNode("Past 2 hours"));
+    s.appendChild(o);
+  }
+}
+
+function matches(t) {
+  if (filter === "booking" ? t.type !== "booking" : (filter !== "all" && t.status !== filter)) return false;
+  if (!query) return true;
+  const hay = [t.question, t.name, t.phone, t.when, t.service, ...(t.messages || []).map(m => m.text)].join(" ").toLowerCase();
+  return query.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+
+function renderTickets() {
+  const q = $("ticket-queue"); q.innerHTML = "";
+  const list = cache.tickets.filter(matches);
+  if (!list.length) { q.appendChild(el("div", "empty", cache.tickets.length ? "No tickets match this filter." : "No tickets yet.")); return; }
+  list.forEach(t => {
+    const d = el("div"); d.dataset.ticket = t.id; d.dataset.status = t.status;
+    const top = el("div", "top"); top.appendChild(el("span", "", "Ticket #" + t.id + (t.type === "booking" ? " · Booking" : "")));
+    top.appendChild(el("span", "badge", t.status)); d.appendChild(top);
+    const age = cache.now - t.created, open = t.status === "urgent" || t.status === "needs human", late = open && age > 7200;
+    const prio = t.status === "urgent" ? "High priority" : t.type === "booking" ? "Booking" : "Normal";
+    d.appendChild(el("div", "meta" + (late ? " late" : ""), prio + " · opened " + ago(age) + (late ? " · past the 2 hour promise" : "")));
+    const who = [t.name && "Name: " + t.name, t.phone && "Phone: " + t.phone, t.when && "Wants: " + t.when, t.service && "For: " + t.service].filter(Boolean);
+    if (who.length) d.appendChild(el("div", "meta", who.join(" · ")));
+    const th = el("div", "thread");
+    t.messages.forEach(m => th.appendChild(el("p", m.role === "user" ? "p" : "b", (m.role === "user" ? "Patient: " : "Reply: ") + m.text)));
+    d.appendChild(th);
+    const ta = el("textarea"); ta.id = "staff-reply"; ta.placeholder = "Type your reply to the patient"; ta.setAttribute("aria-label", "Reply to patient");
+    d.appendChild(ta);
+    const row = el("div", "row");
+    const s = el("button", "primary", "Send reply"); s.id = "staff-send"; s.type = "button";
+    const c = el("button", "ghost", "Close ticket"); c.type = "button"; c.dataset.close = "1";
+    row.appendChild(s); row.appendChild(c); d.appendChild(row); q.appendChild(d);
+  });
+}
+const renderAll = () => { renderStats(); renderTickets(); };
+
+async function load(force) {
+  if ($("pane-tickets").style.display === "none") return;
+  if (!force && document.activeElement && document.activeElement.tagName === "TEXTAREA") return;
+  const j = await api("/api/tickets"), sig = JSON.stringify(j.tickets);
+  if (force || sig !== last) { last = sig; cache = j; renderAll(); }
+}
+
+$("ticket-queue").addEventListener("click", async e => {
+  const card = e.target.closest("[data-ticket]"); if (!card || e.target.tagName !== "BUTTON") return;
+  const id = card.dataset.ticket;
+  if (e.target.dataset.close) await post(`/api/tickets/${id}/close`);
+  else { const text = card.querySelector("textarea").value.trim(); if (!text) return; await post(`/api/tickets/${id}/reply`, { text }); }
+  load(true);
+});
+$("search").addEventListener("input", e => { query = e.target.value.trim(); renderTickets(); });
+
+/* ---------------- tabs ---------------- */
+function tab(name) {
+  $("pane-tickets").style.display = name === "tickets" ? "" : "none";
+  $("pane-data").style.display = name === "data" ? "block" : "none";
+  $("tab-tickets").setAttribute("aria-selected", name === "tickets"); $("tab-data").setAttribute("aria-selected", name === "data");
+  if (name === "data") loadData(); else load(true);
+}
+$("tab-tickets").onclick = () => tab("tickets"); $("tab-data").onclick = () => tab("data");
+
+/* ---------------- clinic data editor ---------------- */
+let D = null;
+const SECTIONS = [["clinic", "Clinic details"], ["hours", "Opening hours"], ["doctors", "Doctors"], ["services", "Services and prices"], ["policies", "Policies"], ["emergency_rules", "Emergency rules"]];
+const KEYS = { doctors: ["name", "role", "days"], services: ["name", "price", "duration", "note"] };
+
+function setPath(path, v) { let o = D; for (let i = 0; i < path.length - 1; i++) o = o[path[i]]; o[path[path.length - 1]] = v; }
+function field(path, label, value, multi) {
+  const wrap = el("div"); wrap.appendChild(el("label", "", label.replace(/_/g, " ")));
+  const i = multi ? el("textarea") : el("input");
+  i.value = Array.isArray(value) ? value.join(", ") : (value || ""); i.setAttribute("aria-label", label);
+  i.oninput = () => setPath(path, Array.isArray(value) ? i.value.split(",").map(x => x.trim()).filter(Boolean) : i.value);
+  wrap.appendChild(i); return wrap;
+}
+function buildEditor() {
+  const ed = $("editor"); ed.innerHTML = "";
+  SECTIONS.forEach(([key, title]) => {
+    const sec = el("section"); sec.appendChild(el("h2", "", title)); const v = D[key];
+    if (typeof v === "string") sec.appendChild(field([key], title, v, true));
+    else if (Array.isArray(v)) {
+      v.forEach((item, idx) => {
+        const box = el("div", "item");
+        KEYS[key].forEach(k => box.appendChild(field([key, idx, k], k, item[k], k === "note")));
+        const rm = el("button", "ghost", "Remove"); rm.type = "button"; rm.style.marginTop = "8px";
+        rm.onclick = () => { if (confirm("Remove " + (item.name || "this item") + "?")) { v.splice(idx, 1); buildEditor(); } };
+        box.appendChild(rm); sec.appendChild(box);
+      });
+      const add = el("button", "ghost", key === "doctors" ? "Add doctor" : "Add service"); add.type = "button";
+      add.onclick = () => { v.push(Object.fromEntries(KEYS[key].map(k => [k, ""]))); buildEditor(); };
+      sec.appendChild(add);
+    } else Object.keys(v).forEach(k => sec.appendChild(field([key, k], k, v[k], String(v[k]).length > 70)));
+    ed.appendChild(sec);
+  });
+}
+async function loadData() { const j = await api("/api/staff/data"); D = j.data; buildEditor(); $("save-msg").textContent = j.customized ? "Using your edited details." : "Using the original clinic file."; }
+$("save-data").onclick = async () => {
+  const j = await api("/api/staff/data", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: D }) });
+  if (j.ok) { D = j.data; buildEditor(); $("save-msg").textContent = "Saved. The chatbot now uses these details."; } else $("save-msg").textContent = "Could not save. Check the fields and try again.";
+};
+$("reset-data").onclick = async () => {
+  if (!confirm("Go back to the original clinic file? Your edits will be removed.")) return;
+  const j = await post("/api/staff/data/reset"); D = j.data; buildEditor(); $("save-msg").textContent = "Reset to the original clinic file.";
+};
+
+fetch("/api/health").then(r => r.json()).then(h => { if (h.storage !== "redis") $("warn").style.display = "block"; });
+load(true); setInterval(() => load(false), 5000);
+</script>
+</body>
+</html>

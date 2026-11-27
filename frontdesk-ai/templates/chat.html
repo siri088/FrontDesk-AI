@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{ clinic }} – Front desk</title>
+<style>
+  :root { --ink:#12302f; --bg:#fbfdfc; --teal:#0f6b63; --on-teal:#fff; --bot:#eaf3f1; --line:#cfe0dc; --card:#fff; --muted:#4f6f6a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#e6f1ef; --bg:#0e1a19; --teal:#2fa396; --on-teal:#06201d; --bot:#18302d; --line:#2c4844; --card:#13231f; --muted:#9bbab5; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow-x:hidden; background:var(--bg); color:var(--ink);
+    font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { display:flex; flex-direction:column; height:100dvh; max-width:720px; margin:0 auto; }
+  header { padding:14px 16px; background:var(--teal); color:var(--on-teal); }
+  header h1 { margin:0; font-size:1.15rem; }
+  header p { margin:2px 0 0; font-size:.85rem; opacity:.9; }
+  #messages { flex:1; overflow-y:auto; overflow-x:hidden; padding:14px 12px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:86%; padding:10px 12px; border-radius:14px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .user-msg { align-self:flex-end; background:var(--teal); color:var(--on-teal); border-bottom-right-radius:4px; }
+  .bot-msg { align-self:flex-start; background:var(--bot); color:var(--ink); border:1px solid var(--line); border-bottom-left-radius:4px; }
+  .bot-msg.staff-msg { border-color:var(--teal); }
+  .label { display:block; margin-top:6px; font-size:.78rem; color:var(--muted); }
+  .typing { align-self:flex-start; color:var(--muted); font-size:.9rem; padding:4px 8px; }
+  #chips { display:flex; gap:8px; padding:0 12px 8px; overflow-x:auto; }
+  #chips button { flex:none; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 12px; font-size:.85rem; }
+  form { display:flex; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--card); }
+  #chat-input { flex:1; min-width:0; font-size:16px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--ink); }
+  #chat-send { flex:none; font-size:16px; padding:0 18px; border:0; border-radius:10px; background:var(--teal); color:var(--on-teal); font-weight:600; }
+  #chat-send:disabled { opacity:.5; }
+  button:focus-visible, input:focus-visible { outline:3px solid #f2c14e; outline-offset:1px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header><h1>{{ clinic }}</h1><p>Ask about timings, prices, doctors or insurance</p></header>
+  <div id="messages" aria-live="polite"></div>
+  <div id="chips">
+    <button type="button">What time do you open on Saturday?</button>
+    <button type="button">How much is a root canal?</button>
+    <button type="button">Which doctor sees children?</button>
+    <button type="button">Where are you located?</button>
+  </div>
+  <form id="form">
+    <input id="chat-input" autocomplete="off" placeholder="Type your question" aria-label="Your question">
+    <button id="chat-send" type="submit">Send</button>
+  </form>
+</div>
+<script>
+const params = new URLSearchParams(location.search), q = params.get("q");
+const mk = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+let cid = null;
+try { cid = localStorage.getItem("fd_id"); } catch (e) {}
+if (!cid || q) { cid = mk(); try { localStorage.setItem("fd_id", cid); } catch (e) {} }   // a link with ?q= starts a fresh chat
+
+const box = document.getElementById("messages"), input = document.getElementById("chat-input"),
+      btn = document.getElementById("chat-send");
+let shown = 0, busy = false;
+
+function render(msgs) {
+  box.innerHTML = "";
+  msgs.forEach(m => {
+    const d = document.createElement("div");
+    d.className = m.role === "user" ? "msg user-msg" : "msg bot-msg" + (m.staff ? " staff-msg" : "");
+    d.textContent = m.text;
+    if (m.label) { const s = document.createElement("span"); s.className = "label"; s.textContent = m.label; d.appendChild(s); }
+    box.appendChild(d);
+  });
+  shown = msgs.length;
+  box.scrollTop = box.scrollHeight;
+}
+
+async function send(text) {
+  text = (text || "").trim();
+  if (!text || busy) { input.focus(); return; }          // empty send: do nothing, keep the cursor in the box
+  busy = true; btn.disabled = true; input.value = "";
+  const u = document.createElement("div"); u.className = "msg user-msg"; u.textContent = text; box.appendChild(u);
+  const t = document.createElement("div"); t.className = "typing"; t.textContent = "Typing…"; box.appendChild(t);
+  box.scrollTop = box.scrollHeight;
+  try {
+    const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: cid, message: text }) });
+    if (!r.ok) throw new Error();
+    render((await r.json()).messages);
+  } catch (e) {
+    t.textContent = "Could not reach the clinic. Please try again or call 040 5550 0123.";
+  }
+  busy = false; btn.disabled = false;
+}
+
+document.getElementById("form").addEventListener("submit", e => { e.preventDefault(); send(input.value); });
+document.querySelectorAll("#chips button").forEach(b => b.addEventListener("click", () => send(b.textContent)));
+
+// Poll only for NEW messages (staff replies). It never removes what is already on screen.
+async function poll() {
+  if (busy) return;
+  try {
+    const m = (await (await fetch("/api/chat/" + cid)).json()).messages;
+    if (m.length > shown) render(m);
+  } catch (e) {}
+}
+
+if (q) { history.replaceState(null, "", location.pathname); send(q); } else { poll(); }
+setInterval(poll, 4000);
+</script>
+</body>
+</html>
